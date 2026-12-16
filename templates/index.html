@@ -2,11 +2,11 @@
 {% from "_macros.html" import icon %}
 {% block title %}Screen resumes{% endblock %}
 {% block content %}
-<section class="page-intro" aria-labelledby="intro-title">
+<section class="page-intro screening-hero" aria-labelledby="intro-title">
   <div>
     <span class="eyebrow">{{ icon('spark') }}Explainable candidate screening</span>
-    <h1 id="intro-title">Find the right candidate, backed by evidence.</h1>
-    <p class="lede">Evaluate resumes against job requirements with explainable AI-powered candidate insights.</p>
+    <h1 id="intro-title">Review resumes.<br><span>Follow the evidence.</span></h1>
+    <p class="lede">See what a resume demonstrates, what is unclear, and what you may want to verify yourself.</p>
     <ol class="steps" id="steps" aria-label="Screening progress">
       <li class="step" id="step-role" aria-current="step"><span class="step-num">1</span>Describe the role</li>
       <li class="step-sep" aria-hidden="true"></li>
@@ -15,9 +15,17 @@
       <li class="step" id="step-rank"><span class="step-num">3</span>Rank &amp; review evidence</li>
     </ol>
   </div>
-  <div class="intro-actions">
+  <aside class="demo-card" aria-labelledby="demo-title">
+    <div class="demo-card-kicker"><span class="icon-tile">{{ icon('spark') }}</span><span>SYNTHETIC DEMO</span></div>
+    <h2 id="demo-title">See what a keyword misses</h2>
+    <p>Compare a skills list with evidence of work. Six fictional resumes and a sample role are ready to try.</p>
+    <div class="demo-example" aria-label="Example evidence">
+      <span class="demo-verdict">{{ icon('check') }} Supported · Python</span>
+      <blockquote>“Built a course recommendation model in Python…”</blockquote>
+      <span class="demo-source">Example evidence · Experience, page 1</span>
+    </div>
     <button type="button" class="btn btn-secondary" id="try-samples">{{ icon('users') }}Try with sample resumes</button>
-  </div>
+  </aside>
 </section>
 
 <form id="screen-form" novalidate>
@@ -55,7 +63,12 @@
             <input id="must-have-input" type="text" list="skill-options" autocomplete="off" aria-describedby="must-have-hint" placeholder="Type a skill and press Enter">
           </div>
           <datalist id="skill-options"></datalist>
-          <p class="hint" id="must-have-hint">A candidate missing any must-have has their score capped at <span id="cap-value">40</span>. Enter or comma adds a skill; Backspace removes the last one.</p>
+          <p class="hint" id="must-have-hint"><span id="active-mandatory-policy">The active rule will appear here.</span> Enter or comma adds a skill; Backspace removes the last one.</p>
+        </div>
+        <div class="requirement-review" id="requirement-review" hidden>
+          <button type="button" id="preview-requirements" class="btn btn-secondary btn-sm" aria-controls="requirement-list" disabled>{{ icon('target') }} Preview requirements</button>
+          <p id="requirement-status" class="hint" aria-live="polite">Optional: review job-related requirements before scoring. No resumes are sent.</p>
+          <ul class="req-list" id="requirement-list" aria-label="Extracted job requirements" hidden></ul>
         </div>
       </div>
     </section>
@@ -135,7 +148,7 @@
       </div>
     </div>
     <div id="progress-wrap" hidden>
-      <div class="row-between xs"><span id="progress-text">Uploading…</span><span id="progress-pct" class="muted"></span></div>
+      <div class="row-between xs"><span id="progress-text" role="status" aria-atomic="true">Uploading…</span><span id="progress-pct" class="muted"></span></div>
       <div class="progress mt-2" id="progress" role="progressbar" aria-labelledby="progress-text" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
     </div>
   </section>

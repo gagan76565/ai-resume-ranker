@@ -20,11 +20,76 @@
   var tagInput = $("#must-have-input");
   var tagList = $("#must-have-tags");
   var submitBtn = $("#submit-btn");
+  var previewButton = $("#preview-requirements");
+  var previewList = $("#requirement-list");
+  var previewStatus = $("#requirement-status");
+  var currentPreview = null, previewing = null, requirementChoices = {};
+
+  function roleSignature() {
+    return JSON.stringify([jd.value.trim(), state.tags]);
+  }
+
+  function refreshReview() {
+    var sig = roleSignature();
+    if (currentPreview && currentPreview !== sig) {
+      currentPreview = null;
+      requirementChoices = {};
+      previewList.hidden = true;
+      previewList.textContent = "";
+      previewStatus.textContent = "Role updated. Preview again to review its current requirements.";
+    }
+    previewButton.disabled = !jdReady() || previewing !== null || state.busy;
+  }
+
+  previewButton.addEventListener("click", function () {
+    if (tagInput.value.trim()) { addTag(tagInput.value); tagInput.value = ""; }
+    var sig = roleSignature();
+    if (!jdReady() || previewing !== null || state.busy) return;
+    previewing = sig;
+    previewStatus.textContent = "Reading the role description…";
+    refreshReview();
+    TL.api("/api/v1/requirements/preview", { method: "POST", json: {
+      job_description: jd.value.trim(), must_have: state.tags
+    } }).then(function (response) {
+      if (sig !== roleSignature()) { previewStatus.textContent = "Role updated. Preview again when ready."; return; }
+      currentPreview = sig;
+      previewList.textContent = "";
+      var reqs = response.requirements || [];
+      previewList.hidden = !reqs.length;
+      reqs.forEach(function (req) {
+        var row = el("li", { class: "req review-row" }, [el("strong", { text: req.label })]);
+        if (req.origin === "recruiter_must_have") {
+          row.appendChild(el("span", { class: "badge badge-accent", text: "Manual must-have" }));
+        } else {
+          var control = el("select", { class: "input review-select", "aria-label": "Priority for " + req.label });
+          [["mandatory", "Mandatory"], ["preferred", "Preferred"], ["general", "General"]].forEach(function (opt) {
+            control.appendChild(el("option", { value: opt[0], text: opt[1] }));
+          });
+          control.value = requirementChoices[req.id] ? requirementChoices[req.id].class : req.cls;
+          control.addEventListener("change", function () {
+            if (control.value === req.cls) delete requirementChoices[req.id];
+            else requirementChoices[req.id] = { label: req.label, class: control.value };
+          });
+          row.appendChild(control);
+        }
+        previewList.appendChild(row);
+      });
+      previewStatus.textContent = reqs.length ? "Detected " + reqs.length + " requirements. Priority edits apply to this screening."
+        : "No known skills found. Add a job-relevant must-have if necessary.";
+    }).catch(function () {
+      previewStatus.textContent = "Could not load a preview. You can retry or screen with the defaults.";
+    }).finally(function () { previewing = null; refreshReview(); });
+  });
 
   /* ---------------------------------------------------------------- config + skills */
   TL.api("/api/v1/config").then(function (cfg) {
     limits = cfg.limits;
-    $("#cap-value").textContent = String(cfg.must_have_cap);
+    var evidenceMode = cfg.engine === "v3";
+    var capped = !evidenceMode || cfg.v3.mandatory_policy === "cap";
+    $("#active-mandatory-policy").textContent = capped
+      ? "Missing mandatory evidence caps the fit score at " + (evidenceMode ? cfg.v3.must_have_cap : cfg.must_have_cap) + "."
+      : "Missing mandatory evidence is flagged and affects order, but does not cap the fit score.";
+    $("#requirement-review").hidden = !evidenceMode;
     renderFiles();
   }).catch(function () { /* defaults are fine */ });
 
@@ -71,6 +136,7 @@
       text.textContent = !a ? "At least 20 characters. Or load the sample job description." : "Drop PDF or DOCX files into the upload area, or try the sample resumes.";
     }
     if (!state.busy) submitBtn.disabled = !ready;
+    refreshReview();
   }
 
   /* ---------------------------------------------------------------- job description */
@@ -283,6 +349,7 @@
   }
   function setBusy(busy, text) {
     state.busy = busy;
+    refreshReview();
     submitBtn.disabled = busy;
     submitBtn.setAttribute("aria-busy", busy ? "true" : "false");
     var iconSlot = $("#submit-icon");
@@ -290,6 +357,8 @@
     iconSlot.appendChild(busy ? el("span", { class: "spinner", "aria-hidden": "true" }) : TL.icon("spark"));
     $("#submit-label").textContent = busy ? "Ranking…" : "Rank candidates";
     $("#progress-wrap").hidden = !busy;
+    form.classList.toggle("is-screening", busy);
+    if (busy) setProgress(null);
     if (text) $("#progress-text").textContent = text;
     if (!busy) refresh();
   }
@@ -362,6 +431,9 @@
     fd.append("job_title", $("#job-title").value.trim());
     fd.append("job_description", text);
     state.tags.forEach(function (t) { fd.append("must_have", t); });
+    if (currentPreview === roleSignature() && Object.keys(requirementChoices).length) {
+      fd.append("requirement_classes", JSON.stringify(requirementChoices));
+    }
     var save = $("#save-toggle");
     fd.append("save", save && !save.checked ? "0" : "1");
     if (state.useSamples) fd.append("use_samples", "1");

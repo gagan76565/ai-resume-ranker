@@ -73,6 +73,7 @@
     document.title = (data.job_title || "Results") + " · TalentLens";
     renderMeta();
     $("#sample-banner").hidden = !data.sample_data;
+    $("#sample-walkthrough").hidden = !data.sample_data || samplePair().length !== 2;
     renderFileErrors();
     renderSummary();
     renderGaps();
@@ -401,7 +402,28 @@
     return p;
   }
 
-  function requirementRow(req) {
+  function showSource(candidate, req, trigger) {
+    var source = $("#source-dialog"), body = $("#source-body");
+    $("#source-title").textContent = req.label + " · source";
+    $("#source-context").textContent = nameOf(candidate);
+    body.textContent = "";
+    (req.evidence || []).forEach(function (item) {
+      body.appendChild(el("figure", { class: "source-excerpt" }, [
+        el("figcaption", { class: "xs muted", text: [
+          SECTION_NAME[item.section] || item.section,
+          item.page ? "Page " + item.page : "Page unavailable"
+        ].filter(Boolean).join(" · ") }),
+        quoteWithMark(item)
+      ]));
+    });
+    body.appendChild(el("p", { class: "hint", text: "Quotes come from extracted text. Check the original file when context matters." }));
+    source.addEventListener("close", function () { if (trigger.isConnected) trigger.focus(); }, { once: true });
+    source.showModal();
+    $("#source-close").focus();
+  }
+  $("#source-close").addEventListener("click", function () { $("#source-dialog").close(); });
+
+  function requirementRow(req, candidate) {
     var status = STATUS[req.status] || ["badge-neutral", req.status];
     var item = req.evidence && req.evidence[0];
     var meta = item ? [SECTION_NAME[item.section] || item.section, item.page ? "page " + item.page : null, item.match_kind === "alias" ? "alias “" + item.surface + "”" : null]
@@ -414,7 +436,10 @@
       ]),
       el("p", { class: "xs muted mt-1", text: req.explanation }),
       item ? quoteWithMark(item) : null,
-      meta ? el("p", { class: "xs muted", text: "Source: " + meta }) : null
+      meta ? el("p", { class: "xs muted", text: "Source: " + meta }) : null,
+      item ? el("button", { type: "button", class: "btn btn-ghost btn-sm source-link",
+        "aria-label": "View source for " + req.label,
+        onclick: function (event) { showSource(candidate, req, event.currentTarget); }, text: "View source ↗" }) : null
     ]);
   }
 
@@ -458,7 +483,26 @@
     ]), (b.warnings || []).length ? el("ul", { class: "warnings mt-3" }, b.warnings.map(function (x) { return el("li", {}, [TL.icon("alert"), el("span", { text: x })]); })) : null]);
 
     var reqs = b.requirements || [];
-    var evidence = panel("Requirement evidence", "quote", [el("ul", { class: "req-list" }, reqs.map(requirementRow))],
+    var evidenceList = el("ul", { class: "req-list" });
+    var filter = el("select", { class: "input review-select", "aria-label": "Filter evidence for " + nameOf(c) }, [
+      el("option", { value: "all", text: "All requirements" }),
+      el("option", { value: "mandatory", text: "Mandatory only" }),
+      el("option", { value: "supported", text: "Supported" }),
+      el("option", { value: "review", text: "Needs a closer look" })
+    ]);
+    var evidenceOrder = { mandatory: 0, general: 1, preferred: 2 };
+    function renderEvidence() {
+      var matches = reqs.filter(function (req) {
+        return filter.value === "all" || (filter.value === "mandatory" && req.cls === "mandatory")
+          || (filter.value === "supported" && req.status === "supported")
+          || (filter.value === "review" && req.status !== "supported");
+      }).sort(function (a, b) { return (evidenceOrder[a.cls] ?? 3) - (evidenceOrder[b.cls] ?? 3); });
+      evidenceList.replaceChildren.apply(evidenceList, matches.map(function (req) { return requirementRow(req, c); }));
+      if (!matches.length) evidenceList.appendChild(el("li", { class: "small muted", text: "No requirements match this view." }));
+    }
+    filter.addEventListener("change", renderEvidence);
+    renderEvidence();
+    var evidence = panel("Requirement evidence", "quote", [el("div", { class: "evidence-toolbar no-print" }, [filter]), evidenceList],
       el("span", { class: "count", text: reqs.filter(function (r) { return r.status === "supported"; }).length + " of " + reqs.length + " supported" }));
     var sem = b.semantic && b.semantic.used ? panel("Semantic matches", "spark", [el("ul", { class: "req-list" }, b.semantic.matches.map(function (m) {
       return el("li", { class: "req" }, [
@@ -469,8 +513,8 @@
     })), el("p", { class: "xs muted mt-2", text: "Similarity of meaning between job requirement sentences and resume sentences (MiniLM). Paraphrases can match without shared keywords." })]) : null;
     var terms = panel("Top shared terms", "search", [(b.top_terms || []).length ? chipList(b.top_terms, "chip-neutral", 12) : el("p", { class: "muted xs", text: "No shared terms." })]);
     return el("div", { class: "detail" }, [
-      el("div", { class: "detail-col" }, [overview, comps, conf, facts]),
-      el("div", { class: "detail-col" }, [evidence, sem, terms, notesBox(c)])
+      el("div", { class: "detail-col" }, [evidence, notesBox(c), sem]),
+      el("div", { class: "detail-col" }, [overview, comps, conf, facts, terms])
     ]);
   }
 
@@ -624,7 +668,9 @@
     });
     rowLabel("Evidence");
     [a, b].forEach(function (bd) {
-      var ev = snippetsOf(bd, 2);
+      var python = (bd.requirements || []).find(function (r) { return r.label === "Python"; });
+      var ev = data.sample_data && python ? [el("p", { class: "xs", text: "Python · " + (STATUS[python.status] || ["", python.status])[1] })]
+        .concat(python.evidence.length ? [quoteWithMark(python.evidence[0])] : []) : snippetsOf(bd, 2);
       grid.appendChild(el("div", {}, ev.length ? ev : [el("span", { class: "muted xs", text: "No excerpts" })]));
     });
     rowLabel("Warnings");
@@ -644,6 +690,19 @@
     $("#compare-btn").focus();
     TL.toast("Removed from comparison. Select another candidate to compare.");
   }
+  function samplePair() {
+    return ["sample-01-aarav-placeholder.pdf", "sample-04-dana-keywords.pdf"].map(function (filename) {
+      return data.candidates.find(function (c) { return c.filename === filename; });
+    }).filter(Boolean);
+  }
+  $("#compare-sample").addEventListener("click", function (event) {
+    var trigger = event.currentTarget;
+    compare = samplePair().map(keyOf);
+    render();
+    var dialog = $("#compare-dialog");
+    dialog.addEventListener("close", function () { trigger.focus(); }, { once: true });
+    openCompare();
+  });
   $("#compare-btn").addEventListener("click", openCompare);
   $("#compare-close").addEventListener("click", function () { $("#compare-dialog").close(); $("#compare-btn").focus(); });
 

@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.3.0] - Unreleased
+
+- Refreshed the screening and results experience with a guided synthetic comparison, clear upload progress and reduced-motion-aware transitions.
+- Added an optional role requirements preview with editable job-related priorities before screening. Explicit must-have tags remain mandatory.
+- Prioritized filterable requirement evidence and added a keyboard-accessible source excerpt viewer with PDF page references.
+- Aligned screening policy copy with the active configuration, preserving reviewed requirements and effective policy in owner history.
+- Added repeatable synthetic challenge cases, a browser smoke check and a protocol for independent human evaluation.
+
 ## [2.2.0] - 2026-11-19 (local, not yet released)
 
 This is the AI engine and backend upgrade (Prompt 2). The UI design is unchanged; new data is shown inside the existing components.

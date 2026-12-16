@@ -109,6 +109,18 @@ def main() -> int:
         check("'Why this score?' panel shows highlighted terms", marks > 0, f"marks={marks}")
         check("explain button exposes aria-expanded", page.locator('[aria-expanded="true"]').count() == 1)
         page.screenshot(path=str(SHOTS / "results-explain-1280.png"), full_page=True)
+        evidence_filter = page.get_by_role("combobox", name="Filter evidence", exact=False).first
+        evidence_filter.select_option("mandatory")
+        check("mandatory evidence filter limits results", page.locator(".detail-row:not([hidden]) .req").count() == 2)
+        source = page.get_by_role("button", name="View source for Python", exact=True).first
+        source.click()
+        expect(page.locator("#source-dialog")).to_be_visible()
+        check("source dialog shows highlighted evidence and page", page.locator("#source-body mark").count() > 0
+              and "Page 1" in page.locator("#source-body").inner_text())
+        page.screenshot(path=str(SHOTS / "evidence-source-1280.png"))
+        page.keyboard.press("Escape")
+        expect(source).to_be_focused()
+        check("closing source returns keyboard focus", not page.locator("#source-dialog").is_visible())
 
         # sorting
         page.locator('th[data-sort="name"] .sort-btn').click()
@@ -156,6 +168,26 @@ def main() -> int:
         page.reload()
         check("theme persists across reload", page.evaluate("document.documentElement.dataset.theme") == "dark")
         page.click("#theme-toggle")
+
+        # A separate browser tab tests the optional guided comparison and requirement review.
+        walkthrough = context.new_page()
+        walkthrough.goto(BASE + "/")
+        expect(walkthrough.locator("#active-mandatory-policy")).to_contain_text("does not cap")
+        walkthrough.click("#try-samples")
+        walkthrough.click("#preview-requirements")
+        selector = walkthrough.get_by_role("combobox", name="Priority for Docker", exact=True)
+        expect(selector).to_be_visible()
+        selector.select_option("preferred")
+        check("detected role requirements can be reviewed before scoring", selector.input_value() == "preferred")
+        walkthrough.click("#submit-btn")
+        walkthrough.wait_for_url("**/results")
+        walkthrough.click("#compare-sample")
+        expect(walkthrough.locator("#compare-dialog")).to_be_visible()
+        check("guided comparison contrasts supported and keyword-only Python",
+              "Python · Supported" in walkthrough.locator("#compare-grid").inner_text()
+              and "Python · Unclear" in walkthrough.locator("#compare-grid").inner_text())
+        walkthrough.screenshot(path=str(SHOTS / "guided-comparison-1280.png"))
+        walkthrough.close()
 
         # ---- per-file validation on the upload page
         page.goto(BASE + "/")
