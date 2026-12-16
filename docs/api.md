@@ -409,3 +409,10 @@ New fields:
 
 ### CSV
 These columns are appended after the existing ones: `Engine`, `Mandatory coverage (%)`, `Mandatory missing`, `Evaluation confidence`.
+
+
+### Preview role requirements
+
+`POST /api/v1/requirements/preview` accepts JSON containing a `job_description` and optional `must_have` array. It returns the active engine and its parsed requirements without processing or storing any resumes. Preview uses the screening request limit. Like screening, signed-in requests need a CSRF token.
+
+For evidence scoring, the multipart `/api/v1/screen` endpoint accepts an optional JSON-encoded `requirement_classes` form field, keyed by preview requirement ID. Each entry includes the preview `label` and a `class` of `mandatory`, `general`, or `preferred`, e.g. `{"r2":{"label":"Docker","class":"preferred"}}`. IDs and labels must match a fresh parse of the submitted role; explicit must-have tags are never editable here. Without choices, default scoring is unchanged.

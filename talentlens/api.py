@@ -10,17 +10,19 @@ import hmac
 import io
 import json
 import time
+from dataclasses import replace
 
 from flask import Blueprint, current_app, jsonify, make_response, request
 
 from scoring import SCORING_VERSION
 from scoring import semantic as semantic_mod
-from scoring.engine_v3 import ConfigV3, ResumeInput, rank_candidates_v3
+from scoring.engine_v3 import ResumeInput, rank_candidates_v3
 from scoring.improve import analyze_resume
+from scoring.job import analyze_job
 from scoring.profile import extract_profile
 from scoring.skills import load_taxonomy
 
-from . import repository, samples
+from . import __version__, repository, samples
 from .auth import is_owner, owner_required
 from .documents import DocumentError, ocr_enabled, parse_document
 from .errors import ApiError
@@ -31,7 +33,7 @@ from .validation import CANDIDATE_PATCH, SCORE_REQUEST, SCREEN_FORM, WEIGHTS, va
 
 api = Blueprint("api", __name__)
 
-VERSION = "2.2.0"
+VERSION = __version__
 
 FIELD_LABELS = {
     "$.job_description": "Job description",
@@ -113,6 +115,7 @@ def public_config():
         "v3": {
             "weights": {k: round(v / (sum(settings.scoring_v3.weights.values()) or 1), 4) for k, v in settings.scoring_v3.weights.items()},
             "mandatory_policy": settings.scoring_v3.mandatory_policy,
+            "must_have_cap": settings.scoring_v3.must_have_cap,
             "semantic": semantic_mod.status(),
         },
         "accepted_formats": ["pdf", "docx"],
@@ -182,12 +185,57 @@ def _weights_override(raw) -> dict | None:
     return raw
 
 
-def _run(job_title, job_description, must_have, documents, weights=None) -> dict:
+@route("/requirements/preview", methods=["POST"])
+@csrf_anonymous_ok
+@rate_limited("screen")
+def requirements_preview():
+    """Parse the role without uploading or storing resumes."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        raise ApiError(400, "invalid_json", "Send a JSON object.")
+    job_description = body.get("job_description")
+    raw_must_have = body.get("must_have", [])
+    problems = validate({"job_description": job_description, "must_have": raw_must_have}, SCREEN_FORM)
+    if problems:
+        _validation_error(problems)
+    if _settings().scoring_engine != "v3":
+        return jsonify({"engine": "v2", "requirements": []})
+    parsed = analyze_job(job_description.strip(), parse_must_have(raw_must_have))
+    return jsonify({"engine": "v3", "requirements": [r.to_dict() for r in parsed]})
+
+
+def _requirement_classes(raw, job_description, must_have):
+    if raw in (None, ""):
+        return None
+    try:
+        classes = json.loads(raw)
+    except (ValueError, TypeError):
+        classes = None
+    if not isinstance(classes, dict) or len(classes) > 250:
+        raise ApiError(400, "invalid_requirements", "Invalid requirement review. Preview the requirements again.")
+    if not classes:
+        return None
+    if _settings().scoring_engine != "v3":
+        raise ApiError(400, "invalid_requirements", "Requirement review is available with evidence scoring only.")
+    known = {r.id: r for r in analyze_job(job_description, must_have)}
+    for key, choice in classes.items():
+        requirement = known.get(key)
+        if (not requirement or requirement.origin == "recruiter_must_have" or not isinstance(choice, dict)
+                or choice.get("label") != requirement.label or choice.get("class") not in ("mandatory", "preferred", "general")):
+            raise ApiError(400, "invalid_requirements", "The requirement review no longer matches this role. Preview it again.")
+    return {key: value["class"] for key, value in classes.items()}
+
+
+def _run(job_title, job_description, must_have, documents, weights=None, *, requirement_classes=None) -> dict:
     settings = _settings()
-    v3_config = ConfigV3.from_env(overrides=weights) if weights else settings.scoring_v3
+    v3_config = settings.scoring_v3
+    if weights:
+        merged = {**v3_config.weights, **weights}
+        if sum(merged.values()) > 0:
+            v3_config = replace(v3_config, weights=merged)
     encoder = semantic_mod.get_encoder(dict(settings.semantic_env)) if settings.scoring_engine == "v3" else None
     result = run_screening(job_title, job_description, must_have, documents, settings.scoring,
-                           engine=settings.scoring_engine, v3_config=v3_config, encoder=encoder)
+                           engine=settings.scoring_engine, v3_config=v3_config, encoder=encoder, requirement_classes=requirement_classes)
     if weights:
         result["weights_override"] = weights
     return result
@@ -203,7 +251,8 @@ def _maybe_save(result: dict, save_requested: bool) -> dict:
         job_description=result["job_description"],
         must_have=result["must_have"],
         settings={"weights": result["weights"], "must_have_cap": settings.scoring.must_have_cap,
-                  "file_errors": result["file_errors"]},
+                  "file_errors": result["file_errors"],
+                  **{k: result[k] for k in ("engine", "requirements", "mandatory_policy", "component_labels", "semantic") if k in result}},
         scoring_version=result["scoring_version"],
         ranked=result["candidates"],
     )
@@ -232,7 +281,8 @@ def screen():
     documents, errors = _documents_from_samples() if use_samples else _documents_from_uploads()
     if not documents:
         raise ApiError(422, "no_readable_resumes", "None of the uploaded files could be read. See the per-file messages.", errors)
-    result = _run(job_title or "Untitled role", job_description, must_have, documents, weights)
+    classes = _requirement_classes(form.get("requirement_classes"), job_description, must_have)
+    result = _run(job_title or "Untitled role", job_description, must_have, documents, weights, requirement_classes=classes)
     result["file_errors"] = errors
     result["sample_data"] = use_samples
     result = _maybe_save(result, form.get("save", "1") != "0" and not use_samples)
@@ -379,6 +429,13 @@ def screening_detail(screening_id: int):
                                     if screening["candidates"] else [])
     screening["weights"] = screening["settings"].get("weights")
     screening["file_errors"] = screening["settings"].get("file_errors", [])
+    historical = screening["candidates"][0]["breakdown"] if screening["candidates"] else {}
+    for key in ("engine", "requirements", "mandatory_policy", "component_labels", "semantic"):
+        if key in screening["settings"]:
+            screening[key] = screening["settings"][key]
+    if historical.get("engine") == "v3" and "engine" not in screening:
+        screening["engine"] = "v3"
+        screening["mandatory_policy"] = (historical.get("mandatory") or {}).get("policy", "flag")
     return jsonify(screening)
 
 

@@ -97,7 +97,7 @@ def _as_doc(item) -> ScreeningDoc:
 
 
 def run_screening(job_title: str, job_description: str, must_have: list[str], documents, config: ScoringConfig,
-                  engine: str = "v2", v3_config: ConfigV3 | None = None, encoder="auto") -> dict:
+                  engine: str = "v2", v3_config: ConfigV3 | None = None, encoder="auto", *, requirement_classes: dict[str, str] | None = None) -> dict:
     """Score documents and build the response body (unsaved). ``documents`` are ScreeningDoc or (name, text, warnings)."""
     docs = [_as_doc(d) for d in documents]
     base = {
@@ -107,7 +107,7 @@ def run_screening(job_title: str, job_description: str, must_have: list[str], do
     if engine == "v3":
         v3_config = v3_config or ConfigV3.from_env()
         inputs = [ResumeInput(d.name, d.text, d.page_at, d.extraction_score, d.quality, d.warnings) for d in docs]
-        ranked, meta = rank_candidates_v3(job_description, inputs, must_have, v3_config, encoder=encoder)
+        ranked, meta = rank_candidates_v3(job_description, inputs, must_have, v3_config, encoder=encoder, requirement_classes=requirement_classes)
         payload = [candidate_payload(item) for item in ranked]
         total = sum(v3_config.weights.values()) or 1.0
         return base | {

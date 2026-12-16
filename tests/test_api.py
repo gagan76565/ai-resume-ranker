@@ -23,7 +23,7 @@ class HealthTests(AppTestCase):
     def test_v1_health(self):
         body = self.client.get("/api/v1/health").get_json()
         self.assertEqual(body["status"], "ok")
-        self.assertEqual(body["version"], "2.2.0")
+        self.assertEqual(body["version"], "2.3.0")
 
     def test_config_is_public_and_has_no_secrets(self):
         body = self.client.get("/api/v1/config").get_json()

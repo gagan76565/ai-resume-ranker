@@ -309,12 +309,17 @@ def score_resume_v3(job_text: str, requirements, resume: ResumeInput, config: Co
 
 
 def rank_candidates_v3(job_description: str, resumes: Iterable[ResumeInput], must_have: Iterable[str] = (),
-                       config: ConfigV3 | None = None, encoder: object | None = "auto") -> tuple[list[dict], dict]:
+                       config: ConfigV3 | None = None, encoder: object | None = "auto", *,
+                       requirement_classes: dict[str, str] | None = None) -> tuple[list[dict], dict]:
     """Score and rank resumes. Returns (ranked breakdowns with "name"/"rank", run metadata)."""
     config = config or ConfigV3.from_env()
     taxonomy, ontology = load_taxonomy(), load_ontology()
     job_text = normalize_text(job_description)
     requirements = analyze_job(job_description, list(must_have), taxonomy)
+    for requirement in requirements:
+        if requirement_classes and requirement.id in requirement_classes:
+            requirement.cls = requirement_classes[requirement.id]
+            requirement.extras["reviewed"] = True
     resumes = list(resumes)
     if encoder == "auto":
         encoder = semantic_mod.get_encoder()

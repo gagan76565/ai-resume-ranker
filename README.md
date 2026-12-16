@@ -7,19 +7,38 @@ candidate scored what they did, with quoted evidence for every requirement. It r
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE)
 
 **Live demo:** https://ai-resume-ranker-lowa.onrender.com. The free instance sleeps
-when idle, so the first visit can take up to a minute.
+when idle, so the first visit can take up to a minute. The screenshots below show the unreleased portfolio update; run this branch locally to try it.
 
 > **Similarity is not suitability.** TalentLens compares text. It can miss
 > context, only understands English, and must never be the sole basis for a
 > hiring decision.
 
+## Reproduce the case study
+
+1. Run this branch locally, then choose **Try with sample resumes**. Optionally **Preview requirements** to confirm their priorities before screening.
+2. Run the screening, then click **Compare the two samples** to contrast demonstrated Python with a keyword list.
+   Under **Why this score?**, select **View source** to inspect the exact extract and its PDF page.
+3. Check that the image-only sample is reported separately instead of given a low
+   fit score. A document that cannot be read is not evidence of a mismatch.
+
+For the original 72-pair experiment, run `python benchmarks/run_benchmark.py`.
+For additional scored-vs-expected checks across three roles, run
+`python benchmarks/run_challenge.py --out /tmp/talentlens-challenge.json`
+(or choose any writable output path). Both use synthetic data; the challenge
+suite evaluates original and lexical engines and includes hybrid only if the
+local model is present. In the initial lexical run, v2 passed **0/6**
+shared ordering and negation checks; v3 passed **6/6** shared checks and
+**27/27** checks overall. These hand-designed cases test specific behaviors,
+not population accuracy. Read [the benchmark limitations](docs/ai/AI_BENCHMARK_REPORT.md)
+and [the two-reviewer protocol](docs/ai/REVIEW_PROTOCOL.md) before citing results.
+
 ## Screenshots
 
-Placeholders for now. The list of shots to capture is in [docs/TODO_SCREENSHOTS.md](docs/TODO_SCREENSHOTS.md).
+Captured from the updated local interface using synthetic data only. Use this walkthrough if the hosted demo is still waking up.
 
-| Upload | Results | Why this score? |
+| 1. Describe the role | 2. Compare evidence | 3. Inspect the source |
 | --- | --- | --- |
-| ![Upload screen](docs/screenshots/upload-light.png) | ![Ranked results](docs/screenshots/results-light.png) | ![Score breakdown](docs/screenshots/results-why.png) |
+| ![Screening workspace](docs/screenshots/screen.webp) | ![Guided synthetic comparison](docs/screenshots/compare.webp) | ![Highlighted source excerpt](docs/screenshots/source.webp) |
 
 ## Features
 
@@ -30,7 +49,7 @@ Placeholders for now. The list of shots to capture is in [docs/TODO_SCREENSHOTS.
   - The fit score blends six components: required-skill evidence, semantic relevance, relevant experience, project relevance, preferred skills and lexical similarity.
   - The weights are configurable. The methodology is in [docs/ai/SCORING_METHODOLOGY.md](docs/ai/SCORING_METHODOLOGY.md).
 - **Mandatory vs preferred requirements:** these are detected from the job description wording ("Requirements:", "Nice to have:", "X or Y")
-  plus recruiter must-haves. Missing mandatory skills are flagged and reported separately from the score instead of silently capping it.
+  plus recruiter must-haves. Preview and adjust inferred priorities before screening. The interface shows whether the configured policy flags or caps missing mandatory evidence.
 - **Evaluation confidence** (High/Moderate/Low) is shown separately from fit. It's based on extraction quality, structure and ambiguity, and isn't calibrated.
 - **Optional semantic matching:** MiniLM-L6-v2 runs on the CPU through ONNX Runtime, with no PyTorch and no external API.
   It's off unless the model is downloaded (`python scripts/fetch_model.py`). Without it, scoring falls back to lexical-only and says so.
@@ -58,7 +77,7 @@ Placeholders for now. The list of shots to capture is in [docs/TODO_SCREENSHOTS.
 - **Owner mode:** sign-in with saved history, search, notes, shortlist, delete with Undo, and CSV export.
 - **Results UI:**
   - sortable and filterable table and side-by-side compare;
-  - evidence and requirement panels;
+  - requirement evidence filters, source excerpts with exact highlights, and a guided synthetic comparison;
   - a skill-gap summary;
   - CSV export of the current view and a print layout;
   - light and dark themes.

@@ -40,6 +40,11 @@
 
   <div id="results-content" class="stack" hidden>
     <div class="notice notice-info" id="sample-banner" hidden>{{ icon('info') }}<div><strong>Synthetic demo data.</strong> These resumes describe fictional people generated for the TalentLens demo.</div></div>
+    <div class="card sample-walkthrough no-print" id="sample-walkthrough" hidden>
+      <div><span class="eyebrow">{{ icon('spark') }} Guided demo</span><h2>Keywords are not evidence.</h2>
+      <p>Compare two fictional resumes: one shows Python in use; the other lists keywords without the context.</p></div>
+      <button class="btn btn-primary btn-sm" type="button" id="compare-sample">{{ icon('users') }} Compare the two samples</button>
+    </div>
     <div class="notice notice-warn" id="file-errors" hidden></div>
 
     <section class="metrics" aria-label="Summary">
@@ -177,6 +182,13 @@
     <button type="button" class="btn btn-ghost btn-icon" id="compare-close" aria-label="Close comparison">{{ icon('x') }}</button>
   </div>
   <div class="dialog-body"><div class="cmp" id="compare-grid"></div></div>
+</dialog>
+<dialog class="source-dialog no-print" id="source-dialog" aria-labelledby="source-title">
+  <div class="dialog-head">
+    <div><h2 id="source-title">Source excerpt</h2><p id="source-context"></p></div>
+    <button type="button" class="btn btn-ghost btn-icon" id="source-close" aria-label="Close source">{{ icon('x') }}</button>
+  </div>
+  <div class="dialog-body" id="source-body"></div>
 </dialog>
 {% endblock %}
 {% block scripts %}
